@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../models/crop_model.dart';
 import '../utils/colors.dart';
+import '../utils/language_provider.dart';
+import 'price_freshness_label.dart';
 
 class CropCard extends StatelessWidget {
   final CropModel crop;
@@ -119,6 +121,13 @@ class CropCard extends StatelessWidget {
                   ),
                 ],
               ],
+              const SizedBox(height: 3),
+              PriceFreshnessLabel(
+                priceDate: crop.priceDate,
+                isSample: crop.isSample,
+                isUrdu: LanguageScope.of(context).isUrdu,
+                scope: crop.scopeLabel(isUrdu: LanguageScope.of(context).isUrdu),
+              ),
               const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),

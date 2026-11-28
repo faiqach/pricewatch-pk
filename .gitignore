@@ -50,3 +50,9 @@ app.*.map.json
 # Firebase secrets
 serviceAccountKey.json
 scraper/serviceAccountKey.json
+
+# Scraper run output
+scraper/output/
+scraper/logs/
+__pycache__/
+*.pyc

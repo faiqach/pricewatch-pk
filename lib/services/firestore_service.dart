@@ -145,32 +145,5 @@ class FirestoreService {
         .map((snap) => snap.docs.map((doc) => doc.data()).toList());
   }
 
-  Future<void> seedInitialData(List<Map<String, dynamic>> dummyCrops, Map<String, List<Map<String, dynamic>>> cropHistory) async {
-    final cropsCol = _firestore.collection('crops');
-    final snap = await cropsCol.limit(1).get();
-    if (snap.docs.isNotEmpty) {
-      return; // Already seeded
-    }
-
-    final batch = _firestore.batch();
-    for (var crop in dummyCrops) {
-      final docRef = cropsCol.doc(crop['name']);
-      batch.set(docRef, {
-        ...crop,
-        'docId': crop['name'],
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-
-      final history = cropHistory[crop['name']] ?? [];
-      for (var entry in history) {
-        final historyRef = docRef.collection('history').doc(entry['date']);
-        batch.set(historyRef, {
-          'date': entry['date'],
-          'price': entry['price'],
-        });
-      }
-    }
-    await batch.commit();
-  }
 }
 

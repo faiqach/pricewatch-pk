@@ -1,21 +1,22 @@
 {
   "project_info": {
-    "project_number": "284740617538",
-    "project_id": "agri-pulse-50e41",
-    "storage_bucket": "agri-pulse-50e41.firebasestorage.app"
+    "project_number": "340626626480",
+    "firebase_url": "https://pricewatch-pk-baa7f-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "pricewatch-pk-baa7f",
+    "storage_bucket": "pricewatch-pk-baa7f.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:284740617538:android:1c0d9009d2aba06d98f4db",
+        "mobilesdk_app_id": "1:340626626480:android:76dda9fc6f1291852ce875",
         "android_client_info": {
-          "package_name": "com.example.agri_pulse"
+          "package_name": "com.pricewatchpk.app"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDONTojD_Tsv8PVXzSQ-R6y8nKzrR4IAlk"
+          "current_key": "AIzaSyAu37FerwdIFEAR_2kmlWuJ_b0Qjg3Yhro"
         }
       ],
       "services": {

@@ -8,6 +8,7 @@ import '../../utils/constants.dart';
 import '../../widgets/crop_card.dart';
 import '../profile/profile_screen.dart';
 import 'crop_detail_screen.dart';
+import '../../utils/city_provider.dart';
 import '../../utils/language_provider.dart';
 
 class CropListScreen extends StatefulWidget {
@@ -81,7 +82,8 @@ class _CropListScreenState extends State<CropListScreen> with SingleTickerProvid
   @override
   Widget build(BuildContext context) {
     final isUrdu = LanguageScope.of(context).isUrdu;
-    
+    final selectedCity = CityScope.of(context).city;
+
     return StreamBuilder<List<Map<String, dynamic>>>(
       stream: _firestoreService.watchCropsCombined(),
       builder: (context, snapshot) {
@@ -91,7 +93,7 @@ class _CropListScreenState extends State<CropListScreen> with SingleTickerProvid
                 : DummyData.crops;
 
         final List<CropModel> crops = _applyFilters(
-          source.map((crop) => CropModel.fromMap(crop)).toList(),
+          source.map((crop) => CropModel.fromMap(crop).forCity(selectedCity)).toList(),
         );
 
         return Scaffold(

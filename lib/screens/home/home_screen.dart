@@ -216,9 +216,6 @@ class _HomeTabState extends State<_HomeTab> {
     _loadNews();
     _initLocation();
     _loadAlerts();
-    if (kDebugMode) {
-      _seedFirebaseData();
-    }
   }
 
   Future<void> _loadAlerts() async {
@@ -232,17 +229,6 @@ class _HomeTabState extends State<_HomeTab> {
     } catch (e) {
       if (kDebugMode) {
         print('PriceAlerts load failed: $e');
-      }
-    }
-  }
-
-  Future<void> _seedFirebaseData() async {
-    try {
-      final svc = FirestoreService();
-      await svc.seedInitialData(DummyData.crops, cropPriceHistory);
-    } catch (e) {
-      if (kDebugMode) {
-        print('Firebase seeding failed/skipped: $e');
       }
     }
   }
@@ -518,7 +504,9 @@ class _HomeTabState extends State<_HomeTab> {
                 final cropsData = (snap.data?.isNotEmpty == true)
                     ? snap.data!
                     : fallbackCrops;
-                final List<CropModel> crops = cropsData.map((c) => CropModel.fromMap(c)).toList();
+                final List<CropModel> crops = cropsData
+                    .map((c) => CropModel.fromMap(c).forCity(selectedCity))
+                    .toList();
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Column(
@@ -536,6 +524,10 @@ class _HomeTabState extends State<_HomeTab> {
                         unit:          crop.unit,
                         trend:         crop.trend,
                         percentChange: crop.trend == 'stable' ? 0 : pct,
+                        priceDate:     crop.priceDate,
+                        isSample:      crop.isSample,
+                        isUrdu:        isUrdu,
+                        scope:         crop.scopeLabel(isUrdu: isUrdu),
                       );
                     }).toList(),
                   ),

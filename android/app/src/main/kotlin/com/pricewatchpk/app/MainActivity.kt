@@ -1,4 +1,4 @@
-package com.example.agri_pulse
+package com.pricewatchpk.app
 
 import io.flutter.embedding.android.FlutterActivity
 

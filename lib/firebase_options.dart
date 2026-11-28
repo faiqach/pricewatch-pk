@@ -14,9 +14,7 @@ class DefaultFirebaseOptions {
       case TargetPlatform.android:
         return android;
       case TargetPlatform.iOS:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for iOS.',
-        );
+        return ios;
       case TargetPlatform.macOS:
         throw UnsupportedError(
           'DefaultFirebaseOptions have not been configured for macOS.',
@@ -37,22 +35,35 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyDONTojD_Tsv8PVXzSQ-R6y8nKzrR4IAlk',
-    appId: '1:284740617538:android:1c0d9009d2aba06d98f4db',
-    messagingSenderId: '284740617538',
-    projectId: 'agri-pulse-50e41',
-    storageBucket: 'agri-pulse-50e41.firebasestorage.app',
+    apiKey: 'AIzaSyAu37FerwdIFEAR_2kmlWuJ_b0Qjg3Yhro',
+    appId: '1:340626626480:android:76dda9fc6f1291852ce875',
+    messagingSenderId: '340626626480',
+    projectId: 'pricewatch-pk-baa7f',
+    databaseURL: 'https://pricewatch-pk-baa7f-default-rtdb.asia-southeast1.firebasedatabase.app',
+    storageBucket: 'pricewatch-pk-baa7f.firebasestorage.app',
   );
-
   // Web config — you must register a Web App in Firebase Console and
   // replace these placeholder values with the actual ones.
   // Go to: Firebase Console → Project Settings → General → Your apps → Add app (Web)
+
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyBJEw2EzHPFfgF6iQeVAPZn7zpA4FM2wr4',
-    appId: '1:284740617538:web:08c787d5a2e97ba798f4db',
-    messagingSenderId: '284740617538',
-    projectId: 'agri-pulse-50e41',
-    authDomain: 'agri-pulse-50e41.firebaseapp.com',
-    storageBucket: 'agri-pulse-50e41.firebasestorage.app',
+    apiKey: 'AIzaSyAclrlLj48UyZ81pVQk4iAwBod804fQyeo',
+    appId: '1:340626626480:web:3065c059832a1d0f2ce875',
+    messagingSenderId: '340626626480',
+    projectId: 'pricewatch-pk-baa7f',
+    authDomain: 'pricewatch-pk-baa7f.firebaseapp.com',
+    databaseURL: 'https://pricewatch-pk-baa7f-default-rtdb.asia-southeast1.firebasedatabase.app',
+    storageBucket: 'pricewatch-pk-baa7f.firebasestorage.app',
+    measurementId: 'G-VSX78SV2SD',
+  );
+
+  static const FirebaseOptions ios = FirebaseOptions(
+    apiKey: 'AIzaSyAzSS5Jbbd3eUzXo8OqDdWTu88-1AK5CJQ',
+    appId: '1:340626626480:ios:eead0c18b7f0fa7b2ce875',
+    messagingSenderId: '340626626480',
+    projectId: 'pricewatch-pk-baa7f',
+    databaseURL: 'https://pricewatch-pk-baa7f-default-rtdb.asia-southeast1.firebasedatabase.app',
+    storageBucket: 'pricewatch-pk-baa7f.firebasestorage.app',
+    iosBundleId: 'com.pricewatchpk.app',
   );
 }

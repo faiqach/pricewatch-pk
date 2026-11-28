@@ -1,0 +1,76 @@
+rules_version = '2';
+
+// PriceWatch PK Firestore security rules.
+//
+// Price data (crops, market_prices, mandis, news, price_history) is written
+// only by the Python scraper, which uses the Admin SDK service-account key
+// and bypasses these rules. App users can read it but never write it.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // Roles a user may pick for themselves at signup. "admin" is not in this
+    // list, so nobody can make themselves an admin from the app.
+    function allowedSelfRole(role) {
+      return role in ['Farmer', 'Trader', 'Both'];
+    }
+
+    // ── User profiles ────────────────────────────────────────────────────
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+                    && allowedSelfRole(request.resource.data.role);
+      // Users can edit their profile but not change their own role.
+      allow update: if isOwner(uid)
+                    && request.resource.data.role == resource.data.role;
+      allow delete: if false;
+    }
+
+    // ── Public price data: read-only for the app ─────────────────────────
+    match /crops/{cropId} {
+      allow read: if true;
+      allow write: if false;
+
+      match /history/{date} {
+        allow read: if true;
+        allow write: if false;
+      }
+    }
+
+    match /market_prices/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /mandis/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /news/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /price_history/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // ── AI news cache: the app refreshes it after calling Groq ───────────
+    match /news_cache/{docId} {
+      allow read: if true;
+      allow write: if signedIn()
+                   && request.resource.data.keys().hasOnly(['fetchedAt', 'articles']);
+    }
+
+    // Everything else is closed by default.
+  }
+}

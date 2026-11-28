@@ -8,6 +8,7 @@ import '../../models/crop_model.dart';
 import '../../utils/colors.dart';
 import '../../utils/constants.dart';
 import '../../utils/language_provider.dart';
+import '../../widgets/price_freshness_label.dart';
 
 import '../alerts/price_alert_screen.dart'; // We'll need to extract the dialog or navigate
 import '../../services/groq_service.dart';
@@ -63,28 +64,37 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
             );
           }
 
-          List<Map<String, dynamic>> priceHistory7d = snapshot.data ?? [];
-          
-          if (priceHistory7d.isEmpty) {
-            priceHistory7d = DummyData.historyForCrop(crop.name, fallbackPrice: crop.price);
+          // Real daily history from the scraper (oldest first). Only when there
+          // is none at all do we fall back to the built-in sample series.
+          List<Map<String, dynamic>> fullHistory = snapshot.data ?? [];
+
+          // When a city is selected, chart that city's own price on the days it
+          // was reported; otherwise the multi-city average.
+          final String? city = crop.priceCity;
+          if (city != null) {
+            final cityHistory = <Map<String, dynamic>>[];
+            for (final entry in fullHistory) {
+              final cities = entry['cityPrices'];
+              final cityEntry = cities is Map ? cities[city] : null;
+              final num? cityPrice = cityEntry is Map ? cityEntry['price'] as num? : null;
+              if (cityPrice != null) {
+                cityHistory.add({'date': entry['date'], 'price': cityPrice});
+              }
+            }
+            // Fall back to the average if this city has too few days to chart.
+            if (cityHistory.length >= 2) fullHistory = cityHistory;
           }
 
-          // Generate synthetic 30-day data by extending the 7-day trend backwards
-          final List<Map<String, dynamic>> priceHistory30d = List.generate(30, (i) {
-            if (i >= 23 && i - 23 < priceHistory7d.length) {
-              return priceHistory7d[i - 23];
-            }
-            if (priceHistory7d.isEmpty) return {'date': DateTime.now().toIso8601String(), 'price': crop.price};
-            
-            final double volatility = (math.Random().nextDouble() - 0.5) * 50;
-            final double basePrice = (priceHistory7d.first['price'] as num).toDouble();
-            return {
-              'date': DateTime.parse(priceHistory7d.first['date'] as String)
-                  .subtract(Duration(days: 23 - i))
-                  .toIso8601String(),
-              'price': basePrice + volatility - ((23 - i) * 5),
-            };
-          });
+          final bool historyIsSample = fullHistory.isEmpty;
+          if (historyIsSample) {
+            fullHistory = DummyData.historyForCrop(crop.name, fallbackPrice: crop.price);
+          }
+
+          List<Map<String, dynamic>> lastN(int n) =>
+              fullHistory.length <= n ? fullHistory : fullHistory.sublist(fullHistory.length - n);
+
+          final List<Map<String, dynamic>> priceHistory7d = lastN(7);
+          final List<Map<String, dynamic>> priceHistory30d = lastN(30);
 
           final List<Map<String, dynamic>> activeHistory = _is30Days ? priceHistory30d : priceHistory7d;
 
@@ -182,6 +192,14 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
                           fontSize: 18,
                           fontWeight: FontWeight.w600,
                         ),
+                      ),
+                      const SizedBox(height: 6),
+                      PriceFreshnessLabel(
+                        priceDate: crop.priceDate,
+                        isSample: crop.isSample,
+                        isUrdu: isUrdu,
+                        onDark: true,
+                        scope: crop.scopeLabel(isUrdu: isUrdu),
                       ),
                     ],
                   ),
@@ -319,7 +337,7 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
                         children: [
                           Expanded(
                             child: _ComparisonCard(
-                              title: isUrdu ? 'پنجاب حکومت (AMIS)' : 'Gov Support (AMIS)',
+                              title: isUrdu ? 'سرکاری ہول سیل (AMIS)' : 'Official Wholesale (AMIS)',
                               price: govPrice,
                               color: kPrimaryColor,
                               isGov: true,
@@ -328,7 +346,7 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: _ComparisonCard(
-                              title: isUrdu ? 'لوکل مارکیٹ (اوسط)' : 'Open Market (Avg)',
+                              title: isUrdu ? 'ریٹیل / دکاندار' : 'Retail / Vendor',
                               price: marketPrice,
                               color: Colors.orange.shade700,
                               isGov: false,
@@ -363,8 +381,12 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
                             Expanded(
                               child: Text(
                                 isUrdu
-                                    ? 'یہ ڈیٹا براہ راست پنجاب حکومت کی ویب سائٹ اور مارکیٹ کے ذرائع سے لیا گیا ہے۔'
-                                    : 'Data fetched via live python scrapers from Punjab Gov and Market sources.',
+                                    ? (crop.isSample
+                                        ? 'یہ نمونہ ڈیٹا ہے، اصل قیمت ابھی دستیاب نہیں۔'
+                                        : 'ماخذ: AMIS پنجاب (amis.pk) — سرکاری ہول سیل اور ریٹیل قیمتیں۔')
+                                    : (crop.isSample
+                                        ? 'Sample data — no real price has been collected for this item yet.'
+                                        : 'Source: AMIS Punjab (amis.pk) — official wholesale vs retail prices.'),
                                 style: const TextStyle(fontSize: 11, color: kTextDark),
                               ),
                             ),
@@ -397,13 +419,24 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            isUrdu ? 'قیمت کی تاریخ' : 'Price History',
-                            style: const TextStyle(
-                              color: kTextDark,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isUrdu ? 'قیمت کی تاریخ' : 'Price History',
+                                style: const TextStyle(
+                                  color: kTextDark,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (historyIsSample)
+                                PriceFreshnessLabel(
+                                  priceDate: null,
+                                  isSample: true,
+                                  isUrdu: isUrdu,
+                                ),
+                            ],
                           ),
                           Row(
                             children: [

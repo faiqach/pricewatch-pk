@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../utils/colors.dart';
+import '../utils/constants.dart';
+import 'price_freshness_label.dart';
 
 class CropPriceTile extends StatelessWidget {
   final String emoji;
@@ -11,6 +13,12 @@ class CropPriceTile extends StatelessWidget {
   final String trend;
   final double percentChange;
   final double? vendorPrice;
+  final DateTime? priceDate;
+  final bool isSample;
+  final bool isUrdu;
+
+  /// Where the price comes from ("Lahore" / "Avg"), shown with the date.
+  final String? scope;
 
   const CropPriceTile({
     super.key,
@@ -22,6 +30,10 @@ class CropPriceTile extends StatelessWidget {
     required this.percentChange,
     this.previousPrice,
     this.vendorPrice,
+    this.priceDate,
+    this.isSample = false,
+    this.isUrdu = false,
+    this.scope,
   });
 
   @override
@@ -50,7 +62,9 @@ class CropPriceTile extends StatelessWidget {
     final double prevP = previousPrice ?? price;
     final double? deviationPercent =
         (vendorPrice != null && price != 0) ? ((vendorPrice! - price) / price * 100) : null;
-    final bool isOverpriced = deviationPercent != null && deviationPercent >= 15;
+    final bool isOverpriced = !isSample &&
+        deviationPercent != null &&
+        deviationPercent >= kOverpricedThresholdPercent;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -139,6 +153,13 @@ class CropPriceTile extends StatelessWidget {
                     ],
                   ),
                 ],
+                const SizedBox(height: 4),
+                PriceFreshnessLabel(
+                  priceDate: priceDate,
+                  isSample: isSample,
+                  isUrdu: isUrdu,
+                  scope: scope,
+                ),
               ],
             ),
           ),

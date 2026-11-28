@@ -1,0 +1,26 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "pricewatch-pk-baa7f",
+          "appId": "1:340626626480:android:76dda9fc6f1291852ce875",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "pricewatch-pk-baa7f",
+          "configurations": {
+            "android": "1:340626626480:android:76dda9fc6f1291852ce875",
+            "ios": "1:340626626480:ios:eead0c18b7f0fa7b2ce875",
+            "web": "1:340626626480:web:3065c059832a1d0f2ce875"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}
