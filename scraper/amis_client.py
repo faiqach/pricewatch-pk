@@ -83,6 +83,32 @@ class AmisClient:
     async def _pause(self):
         await asyncio.sleep(REQUEST_DELAY_SECONDS)
 
+    async def _wait_for_text(self, wanted: str, what: str):
+        """Polls until the page shows `wanted`.
+
+        Submitting the date form reloads the page. On a fast connection the
+        reload can happen mid-check, which makes Playwright's built-in waiters
+        fail instantly ("execution context was destroyed"), so errors during
+        the reload are ignored and we simply check again.
+        """
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + PAGE_TIMEOUT_MS / 1000
+        last_error, last_seen = None, ""
+        while loop.time() < deadline:
+            try:
+                text = await self._page.evaluate("document.body ? document.body.innerText : ''")
+                if wanted in text:
+                    return
+                match = re.search(r"Dated:\S+", text)
+                last_seen = match.group(0) if match else last_seen
+            except Exception as e:  # page is navigating; try again shortly
+                last_error = e
+            await asyncio.sleep(0.5)
+        detail = f"; page showed {last_seen}" if last_seen else ""
+        if last_error:
+            detail += f"; last error: {str(last_error).splitlines()[0][:150]}"
+        raise AmisError(f"{what} never showed {wanted}{detail}")
+
     # ── Wholesale ──────────────────────────────────────────────────────────
 
     async def wholesale(self, commodity_id: int, day: datetime.date) -> dict:
@@ -104,12 +130,7 @@ class AmisClient:
             day.strftime("%m/%d/%Y"),
         )
         wanted = day.strftime("Dated:%d-%m-%Y")
-        try:
-            await page.wait_for_function(
-                f"document.body.innerText.includes('{wanted}')", timeout=PAGE_TIMEOUT_MS
-            )
-        except Exception as e:
-            raise AmisError(f"wholesale page for commodity {commodity_id} never showed {wanted}") from e
+        await self._wait_for_text(wanted, f"wholesale page for commodity {commodity_id}")
 
         # The HTML streams in, so the "Dated:" header can appear before all rows
         # have arrived. Wait for the full load, then until the table stops growing.
