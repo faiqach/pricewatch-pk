@@ -124,6 +124,17 @@ async def run(days, dry_run, auto_approve):
                 for city, entry in (previous.get("cityPrices") or {}).items()
                 if entry and entry.get("price")
             }
+            # None of our cities reported, but they did the day before: almost
+            # always a run before AMIS finished publishing the day. A
+            # Punjab-wide fallback average isn't comparable with the city
+            # average, so hold it for review instead of replacing a good live
+            # price; the next run (3-day window) re-scrapes it once complete.
+            if (official and official["priceScope"] == "punjab"
+                    and record["previousCityPrices"]):
+                record["flags"].append(
+                    "no tracked city reported (Punjab-wide fallback) although they did "
+                    "the previous day; probably a partial early scrape - needs review")
+                record["needsReview"] = True
             warnings += [f"{name} {day_iso}: {f}" for f in record["flags"]]
 
             status = "approved" if auto_approve and not record["needsReview"] else "pending_approval"

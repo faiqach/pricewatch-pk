@@ -207,7 +207,8 @@ class _HomeTabState extends State<_HomeTab> {
   Position? _currentPosition;
   int _activeAlertsCount = 0;
   
-  String _weatherTemp = '28°C';
+  // "—" until real weather loads (no made-up temperature).
+  String _weatherTemp = '—';
   String _weatherCity = 'Lahore';
 
   @override
@@ -832,6 +833,52 @@ class _HeroHeaderDelegate extends SliverPersistentHeaderDelegate {
   double _lerp(double a, double b, double t) => a + (b - a) * t;
 }
 
+// ── Wheat Today (real price change) ──────────────────────────────────────────
+class _WheatTodayCard extends StatefulWidget {
+  final bool isUrdu;
+  final String cityName;
+
+  const _WheatTodayCard({required this.isUrdu, required this.cityName});
+
+  @override
+  State<_WheatTodayCard> createState() => _WheatTodayCardState();
+}
+
+class _WheatTodayCardState extends State<_WheatTodayCard> {
+  late final Stream<List<Map<String, dynamic>>> _crops = FirestoreService().watchCropsCombined();
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: _crops,
+      builder: (context, snapshot) {
+        final Map<String, dynamic>? doc = (snapshot.data ?? [])
+            .cast<Map<String, dynamic>?>()
+            .firstWhere((c) => (c?['name'] as String?)?.toLowerCase() == 'wheat', orElse: () => null);
+        // Real wheat priced for the selected city (falls back to the average).
+        final CropModel? wheat = doc == null ? null : CropModel.fromMap(doc).forCity(widget.cityName);
+
+        String value = '—';
+        if (wheat != null && wheat.previousPrice > 0) {
+          final double change = (wheat.price - wheat.previousPrice) / wheat.previousPrice * 100;
+          value = '${change >= 0 ? '+' : ''}${change.toStringAsFixed(1)}%';
+        }
+
+        return _StatCard(
+          icon: Icons.trending_up_rounded,
+          value: value,
+          label: widget.isUrdu ? "گندم\nآج" : "Wheat\nToday",
+          iconColor: const Color(0xFFF9A825),
+          bgColor: const Color(0xFFFFF8E1),
+          onTap: wheat == null
+              ? null
+              : () => Navigator.of(context).pushNamed(CropDetailScreen.routeName, arguments: wheat),
+        );
+      },
+    );
+  }
+}
+
 // ── Stat Row ──────────────────────────────────────────────────────────────────
 class _StatRow extends StatelessWidget {
   final bool isUrdu;
@@ -865,23 +912,7 @@ class _StatRow extends StatelessWidget {
             onTap: () => Navigator.of(context).pushNamed(MandiListScreen.routeName),
           ),
           const SizedBox(width: 12),
-          _StatCard(
-            icon: Icons.trending_up_rounded,
-            value: '+4.2%',
-            label: isUrdu ? "گندم\nآج" : "Wheat\nToday",
-            iconColor: const Color(0xFFF9A825),
-            bgColor: const Color(0xFFFFF8E1),
-            onTap: () {
-              final wheatCrop = DummyData.crops.firstWhere(
-                (c) => (c['name'] as String).toLowerCase() == 'wheat',
-                orElse: () => DummyData.crops.first,
-              );
-              Navigator.of(context).pushNamed(
-                CropDetailScreen.routeName,
-                arguments: CropModel.fromMap(wheatCrop),
-              );
-            },
-          ),
+          _WheatTodayCard(isUrdu: isUrdu, cityName: cityName),
           const SizedBox(width: 12),
           _StatCard(
             icon: Icons.notifications_active_rounded,

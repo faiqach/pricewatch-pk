@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/dummy_data.dart';
@@ -8,11 +7,14 @@ import '../../models/crop_model.dart';
 import '../../utils/colors.dart';
 import '../../utils/constants.dart';
 import '../../utils/language_provider.dart';
+import '../../widgets/forecast_trend_badge.dart';
+import '../../widgets/price_forecast_chart.dart';
 import '../../widgets/price_freshness_label.dart';
 
 import '../alerts/price_alert_screen.dart'; // We'll need to extract the dialog or navigate
 import '../../services/groq_service.dart';
 import '../../services/firestore_service.dart';
+import '../../services/forecast_service.dart';
 
 class CropDetailScreen extends StatefulWidget {
   static const String routeName = '/crop-detail';
@@ -66,29 +68,27 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
 
           // Real daily history from the scraper (oldest first). Only when there
           // is none at all do we fall back to the built-in sample series.
-          List<Map<String, dynamic>> fullHistory = snapshot.data ?? [];
+          final List<Map<String, dynamic>> rawHistory = snapshot.data ?? [];
 
-          // When a city is selected, chart that city's own price on the days it
-          // was reported; otherwise the multi-city average.
+          // One comparable series for both the chart and the forecast: the
+          // selected city's own prices, or the tracked-city average (with
+          // non-comparable Punjab-wide fallback days left out).
           final String? city = crop.priceCity;
-          if (city != null) {
-            final cityHistory = <Map<String, dynamic>>[];
-            for (final entry in fullHistory) {
-              final cities = entry['cityPrices'];
-              final cityEntry = cities is Map ? cities[city] : null;
-              final num? cityPrice = cityEntry is Map ? cityEntry['price'] as num? : null;
-              if (cityPrice != null) {
-                cityHistory.add({'date': entry['date'], 'price': cityPrice});
-              }
-            }
-            // Fall back to the average if this city has too few days to chart.
-            if (cityHistory.length >= 2) fullHistory = cityHistory;
+          List<Map<String, dynamic>> fullHistory =
+              ForecastService.priceSeries(rawHistory, city: city);
+          // Fall back to the average if this city has too few days to chart.
+          if (city != null && fullHistory.length < 2) {
+            fullHistory = ForecastService.priceSeries(rawHistory);
           }
 
           final bool historyIsSample = fullHistory.isEmpty;
           if (historyIsSample) {
             fullHistory = DummyData.historyForCrop(crop.name, fallbackPrice: crop.price);
           }
+
+          // 7-day forecast from real prices only (never from sample data).
+          final ForecastResult? forecast =
+              historyIsSample ? null : ForecastService.linear(fullHistory);
 
           List<Map<String, dynamic>> lastN(int n) =>
               fullHistory.length <= n ? fullHistory : fullHistory.sublist(fullHistory.length - n);
@@ -106,42 +106,6 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
           final double dayLow = values.isNotEmpty ? values.reduce(math.min) : crop.price;
           final double avg7Day = values.isNotEmpty ? values.reduce((a, b) => a + b) / values.length : crop.price;
 
-          // Calculate clean, well-spaced dynamic Y-axis intervals to prevent overlapping labels
-          final double priceDelta = dayHigh - dayLow;
-          double yInterval;
-          if (priceDelta == 0) {
-            yInterval = (dayHigh * 0.1).ceilToDouble();
-            if (yInterval < 5) yInterval = 5;
-          } else {
-            final double baseInterval = priceDelta / 5;
-            if (baseInterval < 5) {
-              yInterval = 5;
-            } else if (baseInterval < 10) {
-              yInterval = 10;
-            } else if (baseInterval < 25) {
-              yInterval = 25;
-            } else if (baseInterval < 50) {
-              yInterval = 50;
-            } else if (baseInterval < 100) {
-              yInterval = 100;
-            } else if (baseInterval < 250) {
-              yInterval = 250;
-            } else if (baseInterval < 500) {
-              yInterval = 500;
-            } else {
-              yInterval = (baseInterval / 100).ceil() * 100.0;
-            }
-          }
-
-          double minY = (dayLow / yInterval).floor() * yInterval;
-          double maxY = (dayHigh / yInterval).ceil() * yInterval;
-
-          // Ensure at least two intervals are visible
-          if (maxY - minY < yInterval * 2) {
-            minY -= yInterval;
-            maxY += yInterval;
-          }
-          if (minY < 0) minY = 0;
 
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(
@@ -230,9 +194,10 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      const Text(
-                        'PKR per 40kg',
-                        style: TextStyle(
+                      Text(
+                        // Grains are priced per 40kg (maund), vegetables/sugar per kg.
+                        crop.unit == 'PKR/kg' ? 'PKR per kg' : 'PKR per 40kg',
+                        style: const TextStyle(
                           color: kTextLight,
                           fontWeight: FontWeight.w600,
                         ),
@@ -436,6 +401,10 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
                                   isSample: true,
                                   isUrdu: isUrdu,
                                 ),
+                              if (forecast != null) ...[
+                                const SizedBox(height: 4),
+                                ForecastTrendBadge(forecast: forecast, isUrdu: isUrdu),
+                              ],
                             ],
                           ),
                           Row(
@@ -466,150 +435,25 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      SizedBox(
-                        height: 220,
-                        child: LineChart(
-                          LineChartData(
-                            minY: minY,
-                            maxY: maxY,
-                            gridData: FlGridData(
-                              show: true,
-                              drawVerticalLine: true,
-                              horizontalInterval: yInterval,
-                              verticalInterval: 1,
-                              getDrawingHorizontalLine: (value) => FlLine(
-                                color: kTextLight.withValues(alpha: 0.2),
-                                strokeWidth: 1,
-                                dashArray: [4, 4],
-                              ),
-                              getDrawingVerticalLine: (value) => FlLine(
-                                color: kTextLight.withValues(alpha: 0.15),
-                                strokeWidth: 1,
-                                dashArray: [3, 5],
-                              ),
-                            ),
-                            borderData: FlBorderData(
-                              show: true,
-                              border: Border.all(
-                                color: kTextLight.withValues(alpha: 0.16),
-                              ),
-                            ),
-                            titlesData: FlTitlesData(
-                              topTitles: const AxisTitles(
-                                sideTitles: SideTitles(showTitles: false),
-                              ),
-                              rightTitles: const AxisTitles(
-                                sideTitles: SideTitles(showTitles: false),
-                              ),
-                              leftTitles: AxisTitles(
-                                sideTitles: SideTitles(
-                                  showTitles: true,
-                                  reservedSize: 50,
-                                  interval: yInterval,
-                                  getTitlesWidget: (value, meta) {
-                                    return Padding(
-                                      padding: const EdgeInsets.only(right: 6),
-                                      child: Text(
-                                        value.toStringAsFixed(0),
-                                        style: const TextStyle(
-                                          color: kTextLight,
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                              bottomTitles: AxisTitles(
-                                sideTitles: SideTitles(
-                                  showTitles: true,
-                                  interval: 1,
-                                  reservedSize: 28,
-                                  getTitlesWidget: (value, meta) {
-                                    final int index = value.toInt();
-                                    if (index < 0 || index >= activeHistory.length) {
-                                      return const SizedBox.shrink();
-                                    }
-                                    
-                                    // Only show every nth label to avoid crowding
-                                    if (_is30Days && index % 5 != 0 && index != activeHistory.length - 1) {
-                                      return const SizedBox.shrink();
-                                    }
-
-                                    final DateTime date = DateTime.parse(
-                                      activeHistory[index]['date'] as String,
-                                    );
-                                    final String label = _is30Days ? '${date.day}/${date.month}' : _weekdayLabel(date);
-                                    return Padding(
-                                      padding: const EdgeInsets.only(top: 6),
-                                      child: Text(
-                                        label,
-                                        style: const TextStyle(
-                                          color: kTextLight,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ),
-                            lineTouchData: LineTouchData(
-                              touchTooltipData: LineTouchTooltipData(
-                                getTooltipColor: (_) => kPrimaryColor,
-                                getTooltipItems: (spots) {
-                                  return spots
-                                      .map(
-                                        (spot) => LineTooltipItem(
-                                          'PKR ${spot.y.toStringAsFixed(0)}',
-                                          const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      )
-                                      .toList();
-                                },
-                              ),
-                            ),
-                            lineBarsData: [
-                              LineChartBarData(
-                                spots: List.generate(activeHistory.length, (index) {
-                                  final double value =
-                                      (activeHistory[index]['price'] as num)
-                                          .toDouble();
-                                  return FlSpot(index.toDouble(), value);
-                                }),
-                                isCurved: true,
-                                color: kSecondaryColor,
-                                barWidth: 3.2,
-                                dotData: FlDotData(
-                                  show: true,
-                                  getDotPainter: (offset, lineChartBarData, lineChartBarIndex, index) {
-                                    return FlDotCirclePainter(
-                                      radius: 3.2,
-                                      color: kSecondaryColor,
-                                      strokeWidth: 1.2,
-                                      strokeColor: Colors.white,
-                                    );
-                                  },
-                                ),
-                                belowBarData: BarAreaData(
-                                  show: true,
-                                  color: kSecondaryColor.withValues(alpha: 0.12),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                      PriceForecastChart(
+                        history: activeHistory,
+                        forecast: forecast,
+                        dateLabels: _is30Days,
+                        isUrdu: isUrdu,
+                      ),
+                      const SizedBox(height: 8),
+                      PriceChartLegend(
+                        hasForecast: forecast != null,
+                        // Real data but too few days: say so instead of guessing.
+                        showNotEnoughData: !historyIsSample && forecast == null,
+                        isUrdu: isUrdu,
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 14),
                 // --- AI ADVISORY ---
-                _CropAiAdvisory(crop: crop, history: priceHistory7d),
+                _CropAiAdvisory(crop: crop, history: priceHistory7d, forecast: forecast),
               ],
             ),
           );
@@ -636,19 +480,6 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
         ),
       ),
     );
-  }
-
-  String _weekdayLabel(DateTime date) {
-    const List<String> labels = [
-      'Mon',
-      'Tue',
-      'Wed',
-      'Thu',
-      'Fri',
-      'Sat',
-      'Sun',
-    ];
-    return labels[date.weekday - 1];
   }
 }
 
@@ -759,7 +590,10 @@ class _CropAiAdvisory extends StatefulWidget {
   final CropModel crop;
   final List<Map<String, dynamic>> history;
 
-  const _CropAiAdvisory({required this.crop, required this.history});
+  /// 7-day forecast the AI should explain (null when there isn't enough data).
+  final ForecastResult? forecast;
+
+  const _CropAiAdvisory({required this.crop, required this.history, this.forecast});
 
   @override
   State<_CropAiAdvisory> createState() => _CropAiAdvisoryState();
@@ -776,6 +610,7 @@ class _CropAiAdvisoryState extends State<_CropAiAdvisory> {
   }
 
   void _loadAdvisory() {
+    final ForecastResult? forecast = widget.forecast;
     setState(() {
       _advisoryFuture = _groqService.generateCropAdvisory(
         cropName: widget.crop.name,
@@ -785,7 +620,22 @@ class _CropAiAdvisoryState extends State<_CropAiAdvisory> {
         priceHistory7d: widget.history
             .map((e) => (e['price'] as num).toDouble())
             .toList(),
-        region: 'Punjab',
+        region: widget.crop.priceCity ?? 'Punjab (average of Lahore, Multan, Rawalpindi, Bahawalpur, Bahawalnagar)',
+        unit: widget.crop.unit,
+        forecastPrice7d: forecast?.finalPrice,
+        forecastTrend: switch (forecast?.trend) {
+          ForecastTrend.rising => 'Rising',
+          ForecastTrend.falling => 'Falling',
+          ForecastTrend.stable => 'Stable',
+          null => null,
+        },
+        forecastChangePercent: forecast?.changePercent,
+        forecastConfidence: switch (forecast?.confidence) {
+          ForecastConfidence.high => 'High',
+          ForecastConfidence.medium => 'Medium',
+          ForecastConfidence.low => 'Low',
+          null => null,
+        },
       );
     });
   }
@@ -894,6 +744,13 @@ class _CropAiAdvisoryState extends State<_CropAiAdvisory> {
                       height: 1.5,
                     ),
                   ),
+                  if (data['source'] == 'basic') ...[
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Basic advice from the price forecast (AI is unavailable right now).',
+                      style: TextStyle(color: kTextLight, fontSize: 11, fontStyle: FontStyle.italic),
+                    ),
+                  ],
                 ],
               );
             },

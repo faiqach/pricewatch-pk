@@ -9,3 +9,6 @@ const Color kSurfaceColor = Color(0xFFFFFFFF);
 const Color kTextDark = Color(0xFF1A1A1A);
 const Color kTextLight = Color(0xFF6B7280);
 
+/// Dashed forecast line and forecast labels on price charts.
+const Color kForecastColor = Color(0xFFE65100);
+
