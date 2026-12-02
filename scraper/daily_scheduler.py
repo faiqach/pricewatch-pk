@@ -1,7 +1,7 @@
 """Runs the price scraper once a day (keep this window/process open).
 
 AMIS publishes the day's prices around midday, so the default run time is
-14:00 Pakistan time. Each run scrapes yesterday + today, so a missed or
+14:00 Pakistan time. Each run scrapes the last 3 days, so a missed or
 early run is caught up the next time.
 
   DAILY_SCRAPE_TIME  HH:MM in Pakistan time (default 14:00)

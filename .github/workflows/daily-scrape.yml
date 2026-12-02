@@ -9,13 +9,14 @@ name: Daily price scrape
 
 on:
   schedule:
-    # 09:00 UTC = 14:00 Pakistan time (AMIS publishes around midday).
-    - cron: "0 9 * * *"
+    # 09:17 UTC = 14:17 PKT. Off the hour because GitHub delays jobs queued
+    # exactly on the hour; runs can still start late, so each run covers 3 days.
+    - cron: "17 9 * * *"
   # Lets you run it by hand from the Actions tab ("Run workflow").
   workflow_dispatch:
     inputs:
       backfill_days:
-        description: "Optional: scrape the last N days instead of yesterday+today"
+        description: "Optional: scrape the last N days instead of the default 3"
         required: false
         default: ""
 

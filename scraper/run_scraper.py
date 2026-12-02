@@ -1,7 +1,7 @@
 """PriceWatch PK price scraper.
 
 Usage (from the scraper folder):
-  python run_scraper.py                   # yesterday + today (normal daily run)
+  python run_scraper.py                   # last 3 days (normal daily run)
   python run_scraper.py --backfill 30     # last 30 days (first-time setup)
   python run_scraper.py --date 2026-11-20 # one specific day
   python run_scraper.py --dry-run ...     # don't touch Firestore, write JSON to output/
@@ -184,7 +184,10 @@ def days_from_args(args):
         return [datetime.date.fromisoformat(args.date)]
     if args.backfill:
         return [today - datetime.timedelta(days=i) for i in range(args.backfill)]
-    return [today - datetime.timedelta(days=1), today]
+    # Last 3 days: GitHub's free scheduler can start hours late (even past
+    # midnight), so overlapping windows make sure no day is ever skipped.
+    # Re-scraping a day is safe; it just rewrites the same real prices.
+    return [today - datetime.timedelta(days=i) for i in (2, 1, 0)]
 
 
 def main(argv=None):

@@ -47,7 +47,7 @@ or set `FIREBASE_SERVICE_ACCOUNT` to its path. **Never commit this file.**
 ## Run
 
 ```powershell
-python run_scraper.py                   # yesterday + today
+python run_scraper.py                   # last 3 days (normal daily run)
 python run_scraper.py --backfill 30     # last 30 days (first-time setup)
 python run_scraper.py --date 2026-11-20 # a single day
 python run_scraper.py --dry-run         # test without Firestore (writes output/*.json)
