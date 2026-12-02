@@ -10,7 +10,9 @@ class GroqService {
 
   Future<String> generateRecommendation({
     required String prompt,
-    String model = 'llama-3.1-8b-instant',
+    // llama-3.1-8b-instant was retired by Groq (Dec 2026). gpt-oss-20b keeps
+    // its reasoning out of the reply text, so the JSON answer parses cleanly.
+    String model = 'openai/gpt-oss-20b',
   }) async {
     final apiKey = dotenv.env['GROQ_API_KEY'];
     if (apiKey == null || apiKey.isEmpty) {

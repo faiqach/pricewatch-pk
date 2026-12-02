@@ -53,6 +53,11 @@ class GroqNewsService {
   FirebaseFirestore get _firestore => _providedFirestore ?? FirebaseFirestore.instance;
 
   static const _cacheHours = 6; // refresh cache every 6 hours
+  // WARNING: this model was retired by Groq, so requests fail and the News
+  // screen shows its built-in sample news. That is deliberate for now: the
+  // prompt below asks the AI to *invent* news items, which would show
+  // made-up headlines as real news. Before switching to a live model, change
+  // the prompt to clearly-labelled tips or replace it with a real news feed.
   static const _model = 'llama-3.1-8b-instant';
 
   /// Returns the cache document key for today (YYYY-MM-DD-HH/6 block).
