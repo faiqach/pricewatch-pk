@@ -9,9 +9,14 @@ name: Daily price scrape
 
 on:
   schedule:
-    # 09:17 UTC = 14:17 PKT. Off the hour because GitHub delays jobs queued
-    # exactly on the hour; runs can still start late, so each run covers 3 days.
-    - cron: "17 9 * * *"
+    # GitHub's free scheduler is best-effort: runs often start hours late and
+    # some days are skipped entirely (no run at all on 1 and 2 Dec 2026). So we
+    # try three times a day; each run covers the last 3 days, so any one
+    # success is enough and repeats just rewrite the same real prices.
+    # Times are off the hour (busy slots get dropped first). PKT = UTC+5.
+    - cron: "17 9 * * *"   # 14:17 PKT - after AMIS publishes the day's prices
+    - cron: "43 13 * * *"  # 18:43 PKT
+    - cron: "29 18 * * *"  # 23:29 PKT
   # Lets you run it by hand from the Actions tab ("Run workflow").
   workflow_dispatch:
     inputs:
