@@ -109,6 +109,17 @@ class CropModel {
     );
   }
 
+  /// Real scraped crops from a `watchCropsCombined()` snapshot, keyed by name
+  /// and priced for [city] (falling back to the average). Sample/dummy
+  /// entries are left out, so a missing key means "no real price".
+  static Map<String, CropModel> realByName(List<Map<String, dynamic>>? docs, {required String city}) {
+    return {
+      for (final doc in docs ?? const <Map<String, dynamic>>[])
+        if (doc['priceDate'] != null && doc['name'] is String)
+          doc['name'] as String: CropModel.fromMap(doc).forCity(city),
+    };
+  }
+
   /// Reads {"Lahore": {"price": 85, "min": .., "max": ..}} or {"Lahore": 85}.
   static Map<String, double> _cityMap(dynamic raw) {
     if (raw is! Map) return const {};

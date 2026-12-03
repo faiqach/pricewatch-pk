@@ -2,10 +2,13 @@ import '../../utils/app_fonts.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../data/dummy_data.dart';
+import '../../models/crop_model.dart';
 import '../../models/price_alert_model.dart';
+import '../../services/firestore_service.dart';
 import '../../services/price_alert_service.dart';
+import '../../utils/city_provider.dart';
 import '../../utils/colors.dart';
+import '../../utils/constants.dart';
 
 class PriceAlertScreen extends StatefulWidget {
   static const String routeName = '/price-alerts';
@@ -19,6 +22,14 @@ class _PriceAlertScreenState extends State<PriceAlertScreen> {
   final PriceAlertService _alertService = PriceAlertService.instance;
   bool _loaded = false;
 
+  // Live AMIS prices (priced for the selected city), refreshed by the stream.
+  late final Stream<List<Map<String, dynamic>>> _cropsStream =
+      FirestoreService().watchCropsCombined();
+  Map<String, CropModel> _live = {};
+
+  static String _unitText(CropModel? crop) =>
+      crop == null ? '' : (crop.unit == 'PKR/kg' ? 'per kg' : 'per 40kg');
+
   @override
   void initState() {
     super.initState();
@@ -31,8 +42,9 @@ class _PriceAlertScreenState extends State<PriceAlertScreen> {
   }
 
   void _showCreateDialog({String? prefilledCrop}) {
-    String selectedCrop = prefilledCrop ??
-        (DummyData.crops.isNotEmpty ? DummyData.crops.first['name'] as String : 'Wheat');
+    // Only crops we have real prices for, so alerts can actually be checked.
+    String selectedCrop =
+        kTrackedCrops.contains(prefilledCrop) ? prefilledCrop! : kTrackedCrops.first;
     String condition = 'above';
     final priceController = TextEditingController();
 
@@ -73,9 +85,7 @@ class _PriceAlertScreenState extends State<PriceAlertScreen> {
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 value: selectedCrop,
-                items: DummyData.crops
-                    .map((c) => c['name'] as String)
-                    .toSet()
+                items: kTrackedCrops
                     .map((name) => DropdownMenuItem(value: name, child: Text(name)))
                     .toList(),
                 onChanged: (v) => setSheetState(() => selectedCrop = v ?? selectedCrop),
@@ -84,13 +94,22 @@ class _PriceAlertScreenState extends State<PriceAlertScreen> {
                   prefixIcon: Icon(Icons.grass_rounded),
                 ),
               ),
+              if (_live[selectedCrop] != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, left: 4),
+                  child: Text(
+                    'Current price (${_live[selectedCrop]!.scopeLabel()}): '
+                    'PKR ${_live[selectedCrop]!.price.toStringAsFixed(0)} ${_unitText(_live[selectedCrop])}',
+                    style: const TextStyle(color: kTextLight, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
               const SizedBox(height: 12),
               TextField(
                 controller: priceController,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Target Price (PKR)',
-                  prefixIcon: Icon(Icons.attach_money_rounded),
+                decoration: InputDecoration(
+                  labelText: 'Target Price (PKR ${_unitText(_live[selectedCrop])})'.replaceAll(' )', ')'),
+                  prefixIcon: const Icon(Icons.attach_money_rounded),
                 ),
               ),
               const SizedBox(height: 12),
@@ -191,10 +210,23 @@ class _PriceAlertScreenState extends State<PriceAlertScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showCreateDialog(),
         backgroundColor: kPrimaryColor,
+        foregroundColor: Colors.white, // label/icon were dark purple on green
+
         icon: const Icon(Icons.add_alert_rounded),
         label: const Text('New Alert', style: TextStyle(fontWeight: FontWeight.w700)),
       ),
-      body: alerts.isEmpty
+      body: StreamBuilder<List<Map<String, dynamic>>>(
+        stream: _cropsStream,
+        builder: (context, snapshot) {
+          _live = CropModel.realByName(snapshot.data, city: CityScope.of(context).city);
+          return _buildAlertList(alerts);
+        },
+      ),
+    );
+  }
+
+  Widget _buildAlertList(List<PriceAlertModel> alerts) {
+    return alerts.isEmpty
           ? Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -221,14 +253,11 @@ class _PriceAlertScreenState extends State<PriceAlertScreen> {
               itemCount: alerts.length,
               itemBuilder: (context, index) {
                 final alert = alerts[index];
-                final crop = DummyData.crops.firstWhere(
-                  (c) => c['name'] == alert.commodityName,
-                  orElse: () => {'imageEmoji': '🌾', 'price': 0.0},
-                );
-                final currentPrice = (crop['price'] as num?)?.toDouble() ?? 0;
-                final isTriggered = alert.condition == 'above'
-                    ? currentPrice >= alert.targetPrice
-                    : currentPrice <= alert.targetPrice;
+                // Real price for this crop; null for old alerts on crops we
+                // don't track (those can never trigger).
+                final CropModel? crop = _live[alert.commodityName];
+                final double? currentPrice = crop?.price;
+                final bool isTriggered = currentPrice != null && alert.isTriggeredBy(currentPrice);
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 12),
@@ -249,7 +278,7 @@ class _PriceAlertScreenState extends State<PriceAlertScreen> {
                   ),
                   child: Row(
                     children: [
-                      Text(crop['imageEmoji'] as String? ?? '🌾',
+                      Text(crop?.imageEmoji ?? '🌾',
                           style: const TextStyle(fontSize: 32)),
                       const SizedBox(width: 12),
                       Expanded(
@@ -303,7 +332,9 @@ class _PriceAlertScreenState extends State<PriceAlertScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Current: PKR ${currentPrice.toStringAsFixed(0)}',
+                              currentPrice == null
+                                  ? 'No live price for this crop'
+                                  : 'Current (${crop!.scopeLabel()}): PKR ${currentPrice.toStringAsFixed(0)} ${_unitText(crop)}',
                               style: const TextStyle(
                                 color: kTextLight, fontSize: 12,
                               ),
@@ -331,7 +362,6 @@ class _PriceAlertScreenState extends State<PriceAlertScreen> {
                   ),
                 );
               },
-            ),
-    );
+            );
   }
 }

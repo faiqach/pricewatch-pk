@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../data/dummy_data.dart';
+import '../../models/crop_model.dart';
+import '../../services/firestore_service.dart';
+import '../../utils/city_provider.dart';
 import '../../main.dart';
 import '../profile/profile_screen.dart';
 import '../../utils/colors.dart';
@@ -51,20 +53,23 @@ class _ToolsScreenState extends State<ToolsScreen> {
 
   late List<String> _cropOptions;
   String? _selectedCrop;
+
+  // Live AMIS prices (priced for the selected city), refreshed by the stream.
+  late final Stream<List<Map<String, dynamic>>> _cropsStream =
+      FirestoreService().watchCropsCombined();
+  Map<String, CropModel> _live = {};
+
+  static String _unitText(CropModel? crop) =>
+      crop == null ? '' : (crop.unit == 'PKR/kg' ? 'per kg' : 'per 40kg');
   String _selectedCondition = 'Above';
   bool _alertsLoaded = false;
 
   @override
   void initState() {
     super.initState();
-    _cropOptions = DummyData.crops
-        .map((crop) => crop['name'] as String)
-        .toSet()
-        .toList();
-    _cropOptions.sort();
-    if (_cropOptions.isNotEmpty) {
-      _selectedCrop = _cropOptions.first;
-    }
+    // Only crops we have real prices for, so alerts can actually be checked.
+    _cropOptions = List<String>.from(kTrackedCrops);
+    _selectedCrop = _cropOptions.first;
     _loadAlerts();
   }
 
@@ -308,7 +313,18 @@ class _ToolsScreenState extends State<ToolsScreen> {
   }
 
   Widget _buildPriceAlertsCard() {
+    return StreamBuilder<List<Map<String, dynamic>>>(
+      stream: _cropsStream,
+      builder: (context, snapshot) {
+        _live = CropModel.realByName(snapshot.data, city: CityScope.of(context).city);
+        return _buildPriceAlertsCardContent();
+      },
+    );
+  }
+
+  Widget _buildPriceAlertsCardContent() {
     final alerts = PriceAlertService.instance.alerts;
+    final CropModel? selected = _live[_selectedCrop];
 
     return _SectionCard(
       headerColor: kHighlightColor,
@@ -339,6 +355,14 @@ class _ToolsScreenState extends State<ToolsScreen> {
               fillColor: Colors.white,
             ),
           ),
+          if (selected != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 4),
+              child: Text(
+                'Current price (${selected.scopeLabel()}): PKR ${_formatNum(selected.price)} ${_unitText(selected)}',
+                style: const TextStyle(color: kTextLight, fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+            ),
           const SizedBox(height: 12),
           const Text(
             'Alert when price goes',
@@ -379,9 +403,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
                   controller: _alertPriceController,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [_twoDecimalFormatter],
-                  decoration: const InputDecoration(
-                    hintText: 'Price (PKR)',
-                    prefixIcon: Icon(Icons.currency_rupee),
+                  decoration: InputDecoration(
+                    hintText: selected == null ? 'Price (PKR)' : 'Price (PKR ${_unitText(selected)})',
+                    prefixIcon: const Icon(Icons.currency_rupee),
                     filled: true,
                     fillColor: Colors.white,
                   ),
@@ -453,14 +477,10 @@ class _ToolsScreenState extends State<ToolsScreen> {
             )
           else
             ...alerts.map((alert) {
-              final crop = DummyData.crops.firstWhere(
-                (c) => c['name'] == alert.commodityName,
-                orElse: () => {'imageEmoji': '🌾', 'price': 0.0},
-              );
-              final currentPrice = (crop['price'] as num?)?.toDouble() ?? 0;
-              final isTriggered = alert.condition == 'above'
-                  ? currentPrice >= alert.targetPrice
-                  : currentPrice <= alert.targetPrice;
+              // Real price; null for old alerts on crops we don't track.
+              final CropModel? crop = _live[alert.commodityName];
+              final double? currentPrice = crop?.price;
+              final bool isTriggered = currentPrice != null && alert.isTriggeredBy(currentPrice);
 
               return Dismissible(
                 key: ValueKey(alert.id),
@@ -490,7 +510,7 @@ class _ToolsScreenState extends State<ToolsScreen> {
                     ),
                   ),
                   child: ListTile(
-                    leading: Text(crop['imageEmoji'] as String? ?? '🌾',
+                    leading: Text(crop?.imageEmoji ?? '🌾',
                         style: const TextStyle(fontSize: 24)),
                     title: Text(
                       alert.commodityName,
@@ -514,7 +534,9 @@ class _ToolsScreenState extends State<ToolsScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Current: ${_formatNum(currentPrice)} PKR',
+                          currentPrice == null
+                              ? 'No live price for this crop'
+                              : 'Current (${crop!.scopeLabel()}): ${_formatNum(currentPrice)} PKR ${_unitText(crop)}',
                           style: const TextStyle(color: kTextLight, fontSize: 11),
                         ),
                       ],

@@ -19,6 +19,10 @@ class PriceAlertModel {
     required this.createdAt,
   });
 
+  /// True when [currentPrice] has reached this alert's target.
+  bool isTriggeredBy(double currentPrice) =>
+      condition == 'above' ? currentPrice >= targetPrice : currentPrice <= targetPrice;
+
   PriceAlertModel copyWith({
     String? id,
     String? commodityName,
