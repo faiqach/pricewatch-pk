@@ -37,6 +37,15 @@ class NotificationService {
   Future<void> showTestNotification({
     required String title,
     required String body,
+  }) =>
+      show(id: DateTime.now().millisecondsSinceEpoch ~/ 1000, title: title, body: body);
+
+  /// Shows a notification. Reusing the same [id] replaces the earlier one
+  /// (used so each price alert has at most one notification on screen).
+  Future<void> show({
+    required int id,
+    required String title,
+    required String body,
   }) async {
     const AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
@@ -49,7 +58,7 @@ class NotificationService {
     const DarwinNotificationDetails iosDetails = DarwinNotificationDetails();
 
     await _plugin.show(
-      DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      id,
       title,
       body,
       const NotificationDetails(android: androidDetails, iOS: iosDetails),

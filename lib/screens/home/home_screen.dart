@@ -30,6 +30,7 @@ import '../../models/crop_model.dart';
 import '../../services/price_alert_service.dart';
 import '../../screens/alerts/price_alert_screen.dart';
 import '../../services/weather_service.dart';
+import '../../services/price_alert_watcher.dart';
 import '../../utils/city_provider.dart';
 
 // ── Palette extras ────────────────────────────────────────────────────────────
@@ -48,6 +49,19 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // While the user is logged in, check price alerts whenever new prices arrive.
+    PriceAlertWatcher.instance.start();
+  }
+
+  @override
+  void dispose() {
+    PriceAlertWatcher.instance.stop();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -137,6 +137,8 @@ class _ToolsScreenState extends State<ToolsScreen> {
     );
 
     await PriceAlertService.instance.addAlert(alert);
+    // Target already met? Notify right away.
+    await PriceAlertService.instance.checkAlerts(_live);
     _alertPriceController.clear();
     await _loadAlerts();
 

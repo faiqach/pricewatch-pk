@@ -163,6 +163,8 @@ class _PriceAlertScreenState extends State<PriceAlertScreen> {
                       createdAt: DateTime.now(),
                     );
                     await _alertService.addAlert(alert);
+                    // Target already met? Notify right away.
+                    await _alertService.checkAlerts(_live);
                     if (mounted) {
                       Navigator.of(ctx).pop();
                       setState(() {});
