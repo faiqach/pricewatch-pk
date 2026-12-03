@@ -1,13 +1,15 @@
 import '../../utils/app_fonts.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../main.dart';
+import '../../services/admin_service.dart';
 import '../../services/auth_service.dart';
+import '../../services/price_alert_service.dart';
 import '../../utils/colors.dart';
+import '../../utils/constants.dart';
 import '../../utils/language_provider.dart';
 
 // ── Palette ───────────────────────────────────────────────────────────────────
@@ -70,6 +72,21 @@ class ProfileScreen extends StatelessWidget {
                   onTap: () => Navigator.of(context).pushNamed(MyApp.notificationsRoute),
                 ),
 
+                // Admin Panel: only shown to admins (role set in Firebase console).
+                StreamBuilder<bool>(
+                  stream: AdminService().watchIsAdmin(),
+                  builder: (context, snap) => snap.data == true
+                      ? _PremiumTile(
+                          icon: Icons.admin_panel_settings_rounded,
+                          iconBg: const Color(0xFFF3E5F5),
+                          iconColor: Colors.purple,
+                          title: isUrdu ? 'ایڈمن پینل' : 'Admin Panel',
+                          subtitle: isUrdu ? 'قیمتوں کی منظوری، بے ضابطگیاں، اسکریپر لاگ' : 'Approve prices, anomalies, scraper log',
+                          onTap: () => Navigator.of(context).pushNamed(MyApp.adminRoute),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+
                 const SizedBox(height: 20),
 
                 // Section: Preferences
@@ -109,17 +126,6 @@ class ProfileScreen extends StatelessWidget {
                   showArrow: false,
                 ),
 
-                if (kDebugMode) ...[
-                  const SizedBox(height: 10),
-                  _PremiumTile(
-                    icon: Icons.cloud_upload_rounded,
-                    iconBg: const Color(0xFFF3E5F5),
-                    iconColor: Colors.purple,
-                    title: 'Seed Firestore (Debug)',
-                    subtitle: 'Populate database with test data',
-                    onTap: () => Navigator.of(context).pushNamed(MyApp.seedFirestoreRoute),
-                  ),
-                ],
 
                 const SizedBox(height: 20),
 
@@ -246,7 +252,7 @@ class _ProfileHero extends StatelessWidget {
                 builder: (context, snap) {
                   final data = snap.data?.data() as Map<String, dynamic>?;
                   final name  = data?['fullName'] ?? (isUrdu ? 'کسان' : 'Farmer');
-                  final phone = data?['phone']    ?? '+92 000 0000000';
+                  final phone = (data?['phone'] as String?) ?? '';
                   final email = FirebaseAuth.instance.currentUser?.email ?? '';
 
                   return Column(
@@ -269,8 +275,9 @@ class _ProfileHero extends StatelessWidget {
                         style: AppFonts.playfairDisplay(context, 
                           color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
-                      Text(phone,
-                        style: AppFonts.dmSans(context, color: Colors.white70, fontSize: 13)),
+                      if (phone.isNotEmpty)
+                        Text(phone,
+                          style: AppFonts.dmSans(context, color: Colors.white70, fontSize: 13)),
                       if (email.isNotEmpty) ...[
                         const SizedBox(height: 2),
                         Text(email,
@@ -280,11 +287,18 @@ class _ProfileHero extends StatelessWidget {
                       // Stat chips
                       Row(
                         children: [
-                          Expanded(child: _StatChip(value: '12', label: isUrdu ? 'الرٹس' : 'Alerts')),
+                          // Real numbers (these used to be hard-coded).
+                          Expanded(child: _StatChip(
+                              value: '${PriceAlertService.instance.activeCount}',
+                              label: isUrdu ? 'الرٹس' : 'Alerts')),
                           const SizedBox(width: 8),
-                          Expanded(child: _StatChip(value: '3', label: isUrdu ? 'فصلیں' : 'Crops')),
+                          Expanded(child: _StatChip(
+                              value: '${kTrackedCrops.length}',
+                              label: isUrdu ? 'فصلیں' : 'Crops')),
                           const SizedBox(width: 8),
-                          Expanded(child: _StatChip(value: '2024', label: isUrdu ? 'رکنیت' : 'Since')),
+                          Expanded(child: _StatChip(
+                              value: _memberSince(data?['createdAt'], FirebaseAuth.instance.currentUser?.metadata.creationTime),
+                              label: isUrdu ? 'رکنیت' : 'Since')),
                         ],
                       ),
                     ],
@@ -297,6 +311,12 @@ class _ProfileHero extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Year the account was created (Firestore createdAt, else Firebase Auth).
+String _memberSince(dynamic createdAt, DateTime? authCreated) {
+  final DateTime? date = createdAt is Timestamp ? createdAt.toDate() : authCreated;
+  return date == null ? '—' : '${date.year}';
 }
 
 class _StatChip extends StatelessWidget {

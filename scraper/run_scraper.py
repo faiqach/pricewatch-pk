@@ -27,7 +27,7 @@ from pathlib import Path
 
 from amis_client import AmisClient
 from config import CROPS, PKT
-from pipeline import build_record, summarise_retail, summarise_wholesale
+from pipeline import build_record, summarise_retail, summarise_wholesale, trend_from
 from storage import open_storage
 
 LOG_DIR = Path(__file__).parent / "logs"
@@ -101,7 +101,7 @@ async def run(days, dry_run, auto_approve):
 
     wholesale, retail, errors = await fetch_all(days)
 
-    published, pending, no_data, warnings = [], [], [], []
+    published, pending, no_data, warnings, admin_kept = [], [], [], [], []
     for day in days:
         day_iso = day.isoformat()
         for crop in CROPS:
@@ -138,7 +138,10 @@ async def run(days, dry_run, auto_approve):
             warnings += [f"{name} {day_iso}: {f}" for f in record["flags"]]
 
             status = "approved" if auto_approve and not record["needsReview"] else "pending_approval"
-            storage.save_submission(record, status)
+            if not storage.save_submission(record, status):
+                # An admin already decided on this crop/day; respect it.
+                admin_kept.append(f"{name} {day_iso}")
+                continue
             if status == "approved":
                 storage.publish(record)
                 published.append(f"{name} {day_iso}")
@@ -147,6 +150,10 @@ async def run(days, dry_run, auto_approve):
 
     # Records an admin approved since the last run.
     for record in storage.approved_unpublished():
+        if record.get("editedByAdmin") and record.get("official"):
+            # Admin corrected the price: recompute the day's trend from it.
+            record["trend"], record["changePercent"] = trend_from(
+                record["official"]["price"], record.get("previousPrice"))
         storage.publish(record)
         published.append(f"{record['crop']} {record['date']} (admin-approved)")
 
@@ -166,6 +173,7 @@ async def run(days, dry_run, auto_approve):
         "published": published,
         "pendingApproval": pending,
         "noData": no_data,
+        "adminDecisionsKept": admin_kept,
         "errors": errors,
         "warnings": warnings[:200],
     }

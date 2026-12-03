@@ -97,13 +97,20 @@ class FirestoreStorage:
     # ── writes ─────────────────────────────────────────────────────────────
 
     def save_submission(self, record, status):
+        """Saves a scraped record for review. Returns False (and changes
+        nothing) when an admin has already approved/rejected this crop/day:
+        re-scraping the same day must never overwrite an admin's decision."""
         ref = self.db.collection("scraped_prices").document(submission_id(record["date"], record["crop"]))
+        existing = ref.get()
+        if existing.exists and (existing.to_dict() or {}).get("reviewedBy"):
+            return False
         ref.set({
             **record,
             "status": status,
             "published": False,
             "scrapedAt": self._fs.SERVER_TIMESTAMP,
         })
+        return True
 
     def publish(self, record):
         """Copies an approved record into the collections the app reads."""
@@ -172,6 +179,7 @@ class DryRunStorage:
 
     def save_submission(self, record, status):
         self._submissions[submission_id(record["date"], record["crop"])] = {**record, "status": status}
+        return True
 
     def publish(self, record):
         if record["official"]:

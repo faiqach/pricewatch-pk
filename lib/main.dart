@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
@@ -27,7 +26,7 @@ import 'screens/profile/profile_screen.dart';
 import 'screens/tools/market_overview_screen.dart';
 import 'screens/tools/tools_screen.dart';
 import 'screens/tools/weather_screen.dart';
-import 'screens/tools/firestore_seed_screen.dart';
+import 'screens/admin/admin_screen.dart';
 import 'screens/alerts/price_alert_screen.dart';
 import 'utils/city_provider.dart';
 import 'utils/colors.dart';
@@ -72,7 +71,7 @@ class MyApp extends StatelessWidget {
   static const String notificationsRoute = '/notifications';
   static const String aboutRoute = '/about';
   static const String profileRoute = '/profile';
-  static const String seedFirestoreRoute = '/seed-firestore';
+  static const String adminRoute = AdminScreen.routeName;
 
   @override
   Widget build(BuildContext context) {
@@ -146,7 +145,7 @@ class MyApp extends StatelessWidget {
         notificationsRoute: (context) => const NotificationsScreen(),
         aboutRoute: (context) => const AboutAppScreen(),
         profileRoute: (context) => const ProfileScreen(),
-        if (kDebugMode) seedFirestoreRoute: (context) => const FirestoreSeedScreen(),
+        adminRoute: (context) => const AdminScreen(),
         PriceAlertScreen.routeName: (context) => const PriceAlertScreen(),
       },
       onGenerateRoute: (settings) {

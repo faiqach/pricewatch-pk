@@ -24,3 +24,6 @@ const List<String> kTrackedCrops = [
   'Potato',
 ];
 
+/// Tracked crops priced per kg; the rest (grains, cotton) are per 40kg (maund).
+const Set<String> kPerKgCrops = {'Sugar', 'Onion', 'Tomato', 'Potato'};
+
