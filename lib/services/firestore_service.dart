@@ -135,6 +135,16 @@ class FirestoreService {
     return copy;
   }
 
+  /// One-time read of a crop's live document (`crops/{name}`), or null.
+  Future<Map<String, dynamic>?> getCrop(String cropId) async {
+    final snap = await _firestore.collection('crops').doc(cropId).get();
+    return snap.exists ? _normalizeDoc(snap.id, snap.data()!) : null;
+  }
+
+  /// One-time read of a crop's daily history, oldest first.
+  Future<List<Map<String, dynamic>>> getCropHistory(String cropId) =>
+      watchCropHistory(cropId).first;
+
   Stream<List<Map<String, dynamic>>> watchCropHistory(String cropId) {
     return _firestore
         .collection('crops')

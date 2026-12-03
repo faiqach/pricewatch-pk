@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../data/dummy_data.dart';
+import '../models/crop_model.dart';
 import '../models/weather_model.dart';
+import '../services/firestore_service.dart';
+import '../services/forecast_service.dart';
 import '../services/groq_service.dart';
 import '../services/weather_service.dart';
 import '../utils/city_provider.dart';
@@ -24,6 +26,7 @@ class _AiAdvisoryCardState extends State<AiAdvisoryCard> {
 
   final GroqService _groqService = GroqService();
   final WeatherService _weatherService = WeatherService();
+  final FirestoreService _firestore = FirestoreService();
 
   late List<String> _cropOptions;
   String _insightCrop = 'Wheat';
@@ -38,14 +41,8 @@ class _AiAdvisoryCardState extends State<AiAdvisoryCard> {
   @override
   void initState() {
     super.initState();
-    _cropOptions = DummyData.crops
-        .map((crop) => crop['name'] as String)
-        .toSet()
-        .toList();
-    _cropOptions.sort();
-    if (_cropOptions.isNotEmpty) {
-      _insightCrop = _cropOptions.first;
-    }
+    // Only crops we have real AMIS prices for (not the old sample list).
+    _cropOptions = List<String>.from(kTrackedCrops);
   }
 
   @override
@@ -97,12 +94,15 @@ class _AiAdvisoryCardState extends State<AiAdvisoryCard> {
     required Future<WeatherReport> weatherFuture,
     required bool isUrdu,
   }) async {
+    final Future<String?> factsFuture = _marketFacts(crop, city);
     WeatherReport? report;
     try {
       report = await weatherFuture;
     } catch (_) {
       report = null;
     }
+    final String? facts = await factsFuture;
+    final String month = _monthNames[DateTime.now().month - 1];
 
     final String weatherLine = report == null
         ? (isUrdu ? 'موسمی ڈیٹا دستیاب نہیں ہے۔' : 'Weather data is unavailable.')
@@ -112,13 +112,25 @@ class _AiAdvisoryCardState extends State<AiAdvisoryCard> {
             : 'Current weather in $city: ${report.currentConditionText}, '
                 '${report.currentTempC.toStringAsFixed(0)} C.';
 
+    // The AI may only use the facts we give it: real AMIS prices, our
+    // statistical forecast and the weather. Without real numbers it used to
+    // invent "market trends" (e.g. price rises "ahead of Eid").
+    final String marketBlock = facts ??
+        'No market price data is available for this crop right now. '
+            'Do NOT make any claims about prices or market trends.';
+    const String rules = 'Rules: Describe the price direction using ONLY the numbers in the facts. '
+        'Do NOT mention festivals, demand, supply, exports, imports, government policy or any other '
+        'market reason that is not in the facts, and do not invent prices or percentages. '
+        'Add one practical farming tip that suits the weather and the season.';
+
     final String prompt = isUrdu
-        ? 'براہِ کرم $city، پاکستان میں $crop کے کسانوں کے لیے 3-4 لائنوں میں مشورہ دیں۔ '
-            '$weatherLine مختصر مارکیٹ رجحان اور ایک عملی ٹِپ ضرور دیں۔ '
-            'صرف اردو رسم الخط میں جواب دیں، رومن اردو استعمال نہ کریں۔ '
-            'جواب صرف سادہ متن (plain text) میں دیں۔ مارک ڈاؤن، ستارے (*)، یا بلٹ پوائنٹس استعمال نہ کریں۔ انتہائی پیشہ ورانہ انداز اپنائیں۔'
-        : 'Give a highly professional 3-4 line recommendation for $crop farmers in $city, Pakistan today. '
-            '$weatherLine Include a brief market trend note and a practical tip. '
+        ? 'Write a professional 3-4 line recommendation for $crop farmers in $city, Pakistan, for today ($month).\n'
+            'Facts (the only market information you may use):\n$weatherLine\n$marketBlock\n\n'
+            '$rules\n'
+            'Answer ONLY in Urdu script (no Roman Urdu), as plain text: no markdown, no stars (*), no bullet points.'
+        : 'Write a professional 3-4 line recommendation for $crop farmers in $city, Pakistan, for today ($month).\n'
+            'Facts (the only market information you may use):\n$weatherLine\n$marketBlock\n\n'
+            '$rules\n'
             'CRITICAL: Respond ONLY in plain text paragraphs. DO NOT use markdown, bold text, stars (*), or bullet points.';
 
     final String response =
@@ -130,6 +142,67 @@ class _AiAdvisoryCardState extends State<AiAdvisoryCard> {
     );
 
     return response;
+  }
+
+  static const List<String> _monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+
+  /// Real market facts for the prompt: AMIS price (for [city] when it has
+  /// one, else the city average), retail price, recent history and our
+  /// 7-day forecast. Null when there is no real price data.
+  Future<String?> _marketFacts(String crop, String city) async {
+    try {
+      final Map<String, dynamic>? doc = await _firestore.getCrop(crop);
+      if (doc == null || doc['priceDate'] == null) return null;
+      final CropModel model = CropModel.fromMap(doc).forCity(city);
+      final List<Map<String, dynamic>> raw = await _firestore.getCropHistory(crop);
+
+      List<Map<String, dynamic>> series =
+          ForecastService.priceSeries(raw, city: model.priceCity);
+      if (series.length < 2) series = ForecastService.priceSeries(raw);
+      final ForecastResult? forecast = ForecastService.linear(series);
+
+      final String unit = model.unit == 'PKR/kg' ? 'per kg' : 'per 40kg (maund)';
+      final String where = model.priceCity ?? 'average of Lahore, Multan, Rawalpindi, Bahawalpur, Bahawalnagar';
+      String money(double v) => 'PKR ${v.toStringAsFixed(v >= 1000 ? 0 : 1)}';
+      String pct(double v) => '${v >= 0 ? '+' : ''}${v.toStringAsFixed(1)}%';
+      final double change = model.previousPrice == 0
+          ? 0
+          : (model.price - model.previousPrice) / model.previousPrice * 100;
+      final String date = model.priceDate!.toIso8601String().substring(0, 10);
+      final List<double> recent = series
+          .skip(series.length > 7 ? series.length - 7 : 0)
+          .map((e) => (e['price'] as num).toDouble())
+          .toList();
+
+      final StringBuffer b = StringBuffer()
+        ..writeln('Official wholesale price (AMIS Punjab, $where, $date): ${money(model.price)} $unit '
+            '(previous ${money(model.previousPrice)}, change ${pct(change)}).');
+      if (model.vendorPrice != model.price) {
+        b.writeln('Retail (shop) price: ${money(model.vendorPrice)} $unit '
+            '(${pct(model.deviationPercent)} vs wholesale${model.isOverpriced ? ', flagged as overpriced' : ''}).');
+      }
+      if (recent.length >= 2) {
+        b.writeln('Recent official prices, oldest to newest ($unit): '
+            '${recent.map((p) => p.toStringAsFixed(p >= 1000 ? 0 : 1)).join(', ')}.');
+      }
+      if (forecast != null) {
+        final String trend = switch (forecast.trend) {
+          ForecastTrend.rising => 'Rising',
+          ForecastTrend.falling => 'Falling',
+          ForecastTrend.stable => 'Stable',
+        };
+        b.writeln('7-day forecast (statistical trend model): ${money(forecast.finalPrice)} $unit, '
+            '$trend (${pct(forecast.changePercent)}), confidence ${forecast.confidence.name}.');
+      } else {
+        b.writeln('No 7-day forecast (not enough price history).');
+      }
+      return b.toString().trim();
+    } catch (_) {
+      return null; // Firestore unreachable: the AI is told not to claim anything.
+    }
   }
 
   String _buildCacheKey(String crop, String city, bool isUrdu) {

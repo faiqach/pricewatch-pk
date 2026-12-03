@@ -11,3 +11,16 @@ const double kOverpricedThresholdPercent = 40.0;
 /// Prices older than this many days get an "Outdated" label.
 const int kOutdatedAfterDays = 3;
 
+/// Crops the scraper collects real AMIS prices for. These are the Firestore
+/// `crops/{name}` document IDs. Keep in sync with CROPS in scraper/config.py.
+const List<String> kTrackedCrops = [
+  'Wheat',
+  'Rice (Basmati)',
+  'Cotton',
+  'Sugar',
+  'Maize',
+  'Onion',
+  'Tomato',
+  'Potato',
+];
+
