@@ -109,7 +109,7 @@ class _PriceAlertScreenState extends State<PriceAlertScreen> {
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
                   labelText: 'Target Price (PKR ${_unitText(_live[selectedCrop])})'.replaceAll(' )', ')'),
-                  prefixIcon: const Icon(Icons.attach_money_rounded),
+                  prefixIcon: const Icon(Icons.currency_rupee), // was a dollar sign
                 ),
               ),
               const SizedBox(height: 12),
